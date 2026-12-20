@@ -37,6 +37,7 @@ plans-archive/
 !skills/**
 # Skills synced from claude.ai, specific to each config folder.
 skills/synced/
+skills/.trash/
 !hooks/**
 !scripts/**
 !tests/**
