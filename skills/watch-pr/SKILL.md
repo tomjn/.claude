@@ -45,11 +45,12 @@ Check your tool list, including deferred tools, for what exists. Do not assume. 
 
 | Situation | Path |
 |---|---|
+| You orchestrate worker threads and merge their PRs | Background, one per PR |
 | `watch_pull_request` exists and you are not a delegated child task | T3 |
 | Otherwise, `Monitor` exists | Monitor |
 | Neither | Background |
 
-A delegated child task (reviewer, review round, any `delegate_task` child) never calls `watch_pull_request`, even when it pushed to the PR and even when the parent asks for it. The parent thread owns the PR. A child reports the final marker and summary to its parent. Nobody watches a PR they are not working on.
+A delegated child task (reviewer, review round, any `delegate_task` child) never calls `watch_pull_request`, even when it pushed to the PR and even when the parent asks for it. The parent thread owns the PR. A child reports the final marker and summary to its parent. Nobody watches a PR they are not working on. An orchestrator that merges its workers' PRs watches them, and the workers do not.
 
 T3:
 1. Bash `run_in_background`, `timeout: 7200000`: `W --until registered`. End the turn.
@@ -74,7 +75,7 @@ When an event needs no action, end your turn without a message. Never post or sa
 | `CHECKS_REGISTERED` | 0 | T3 step 2 |
 | `MERGED` | 0 | Report it |
 | `CHECKS_DONE_WITH_FAILURES`, or a T3 fail wake | 1 | The first failure ends the wait, so other checks may still run. Read `gh run view <id> --log-failed`. If that says the run is in progress, use `gh api repos/OWNER/REPO/actions/jobs/<job-id>/logs`, where the job ID ends the check link. Tell repository failures from infrastructure flakes. Do not merge |
-| `NO_CHECKS_REGISTERED` | 1 | Report that CI never ran and why. Look for the reason in the `on:` triggers of `.github/workflows/*`, for example `paths-ignore` or a branch filter. Do not merge without the user's say-so |
+| `NO_CHECKS_REGISTERED` | 1 | No CI job ran, or every job skipped. If the PR conflicts with its base, GitHub runs no `pull_request` workflows, so resolve the conflict and push. Otherwise look for the reason in the `on:` triggers of `.github/workflows/*`, for example `paths-ignore` or a branch filter, and report it. Do not merge without the user's say-so |
 | `CHECKS_BLOCKED_BY_REVIEW_GATE` | 1 | Report the human gate |
 | `UNRESOLVED_THREADS` | 1 | Handle the threads under Reviews, then restart |
 | `BEHIND`, `CONFLICTS` | 1 | Rebase, push, restart |
@@ -98,8 +99,9 @@ If an overlapping PR makes this one obsolete, stop watching, report it, and ask 
 Run these checks before calling a PR ready, and again right before a merge:
 
 1. In a clone, run `git fetch`.
-2. Run `gh pr view N -R OWNER/REPO --json mergeStateStatus,headRefOid`. The status must be `CLEAN`. BEHIND or DIRTY means rebase, push, and wait for green again. So do base commits that landed after the last green run and touch this PR's files.
-3. After `ALL_CHECKS_PASSED` or a T3 wake, count unresolved threads. It must print 0:
+2. Run `gh pr view N -R OWNER/REPO --json mergeStateStatus,headRefOid`. The status must be `CLEAN`. `UNSTABLE` passes only when the user has said that jobs which never got a runner do not block a merge, and every check that did not pass is one of those. Such a job is `cancelled`, or still `queued` at the deadline if the user's decision covers that, with no runner name and no steps in `gh api repos/OWNER/REPO/actions/jobs/<job-id> --jq '{status, conclusion, runner_name, steps}'`. BEHIND or DIRTY means rebase, push, and wait for green again. So do base commits that landed after the last green run and touch this PR's files.
+3. Check that real CI ran on the head. At least one job that is not a review bot (cubic, CodeRabbit, Greptile, Macroscope) must show `pass` in `gh pr checks N -R OWNER/REPO --json name,bucket`. Skipped jobs do not count. If none passed, treat it as `NO_CHECKS_REGISTERED`.
+4. After `ALL_CHECKS_PASSED` or a T3 wake, count unresolved threads. It must print 0:
 
 ```bash
 gh api graphql -F n=N -f query='query($n:Int!){repository(owner:"OWNER",name:"REPO"){pullRequest(number:$n){reviewThreads(last:100){nodes{isResolved}}}}}' \
@@ -108,7 +110,7 @@ gh api graphql -F n=N -f query='query($n:Int!){repository(owner:"OWNER",name:"RE
 
 Merge only when the user asked for it, with `gh pr merge N -R OWNER/REPO --match-head-commit <headRefOid>` and the merge method recent merged PRs in the repo used. Otherwise report that the PR is ready.
 
-If `gh api repos/OWNER/REPO --jq .allow_auto_merge` is true and the user wants a merge, also run `gh pr merge N -R OWNER/REPO --auto --match-head-commit <sha>` as soon as you start watching. Still wait, so failures get reported.
+If `gh api repos/OWNER/REPO --jq .allow_auto_merge` is true, the base branch has required checks and the user wants a merge, also run `gh pr merge N -R OWNER/REPO --auto --match-head-commit <sha>` as soon as you start watching. Without required checks, `--auto` merges an `UNSTABLE` PR at once, with checks still queued. `pr-wait` prints the required checks when it starts. Still wait, so failures get reported.
 
 Stop watching when you hand off: ready, blocked, or asking the user a question. In T3, call `unwatch_pull_request` if you called `watch_pull_request`. A watched thread stays in Working and out of the user's inbox. A merge or close ends the watch on its own. On the Monitor path, stop a monitor that is still running with `TaskStop`.
 

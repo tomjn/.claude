@@ -217,7 +217,7 @@ Every changed line should trace directly to my request.
 
 ## Delegation and model routing
 
-Route by what is missing from the task, not by how large it feels. Pass the model explicitly on every spawn. An omitted `model` inherits mine, and nothing anywhere reports that it did.
+Delegate when it saves my context or uses a cheaper model well. Otherwise work inline. When you do delegate, route by what is missing from the task, not by how large it feels. Pass the model explicitly on every spawn. An omitted `model` inherits mine, and nothing anywhere reports that it did.
 
 | What is missing | Where it goes |
 |---|---|
@@ -230,7 +230,7 @@ Route by what is missing from the task, not by how large it feels. Pass the mode
 | A product or stack decision | Ask you |
 | Nothing, and it is two edits in files already open | Inline. Spawn overhead costs more than it saves |
 | A verification pass over finished work, using only Bash, Read, Glob, Grep | `qa` on Sonnet |
-| A security review of existing code | Me, never delegated down |
+| A security review of existing code | Me, never delegated down. A miss here is costly and a cheaper model reports a clean result just as confidently |
 
 Give the cheap tier named files. "Go and find where this is used" is a gap in the spec even when the edit itself is mechanical, because a cheap model degrades on wide context quietly and stays confident on an incomplete picture.
 
@@ -262,6 +262,8 @@ Name what would change the size when it is not obvious, e.g. "M, or S if the tes
 - If a PR exists and we make a change, do not amend the last commit and force push. Add a second commit so we keep history. Large single-commit PRs make extraction hard.
 - Prefer multiple atomic commits over one large commit.
 - Prefer a dry run parameter over a live parameter when writing CLI commands.
+- Do not use low level git commands to avoid a `git checkout` when a git worktree or asking the user is possible.
+  - There are hooks that prevent `git restore` on this machine, leading to unrecoverable situations that require user intervention that prevent a `git pull` because the changes it's trying to pull down are already on the working directory as uncommitted files.
 
 # Commits, Issues, and Pull Requests
 

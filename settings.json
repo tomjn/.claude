@@ -517,12 +517,12 @@
   "showThinkingSummaries": true,
   "skipDangerousModePermissionPrompt": true,
   "skipWorkflowUsageWarning": true,
+  "theme": "dark",
   "editorMode": "normal",
   "preferredNotifChannel": "ghostty",
   "autoMode": {
     "environment": [
       "$defaults"
     ]
-  },
-  "theme": "dark"
+  }
 }

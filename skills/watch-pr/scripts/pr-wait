@@ -16,7 +16,8 @@ Progress and errors that do not end the run go to stderr.
 --until
   registered  any CI check appeared on the PR
   green       required checks passed on the current head (every CI check when
-              the base branch requires none)
+              the base branch requires none), and at least one CI check
+              passed rather than skipped
   ready      green, Greptile or Macroscope reviewed the current head, and no
               review thread is unresolved (default)
   any-change  stop after the first poll that prints an event
@@ -27,8 +28,8 @@ as CI checks.
 Final lines start with a marker
   0  CHECKS_REGISTERED, ALL_CHECKS_PASSED (green), READY, MERGED
   1  CHECKS_DONE_WITH_FAILURES (a required check failed, others may still run),
-     NO_CHECKS_REGISTERED (no CI check appeared on the head within
-     NO_CHECKS_GRACE_SECONDS), CHECKS_BLOCKED_BY_REVIEW_GATE, TIMED_OUT,
+     NO_CHECKS_REGISTERED (no CI check that was not skipped appeared on the
+     head within NO_CHECKS_GRACE_SECONDS), CHECKS_BLOCKED_BY_REVIEW_GATE, TIMED_OUT,
      CONFLICTS (DIRTY), BEHIND, UNRESOLVED_THREADS, CLOSED, STOPPED (GitHub
      error or unreachable)
   2  bad arguments, unknown PR, or another pr-wait already watches this PR.
@@ -45,7 +46,7 @@ Events
   - merge state became BEHIND or DIRTY
   - the PR merged or closed
 
-CodeRabbit is advisory: pr-wait reports it but never waits for it. Comment
+CodeRabbit and cubic are advisory: pr-wait reports it but never waits for it. Comment
 edits are never events, and top-level comments from CI and deploy bots
 (github-actions, Vercel) are skipped, because checks already carry that news.
 
@@ -72,7 +73,7 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 GATING_BOTS = ("greptile", "macroscope")
-ADVISORY_BOTS = ("coderabbit",)
+ADVISORY_BOTS = ("coderabbit", "cubic")
 # CI and deploy bots report through checks. Their PR comments are status reports.
 STATUS_BOTS = ("github-actions", "vercel", "netlify", "railway", "cloudflare")
 STATE_DIR = Path.home() / ".local" / "state" / "pr-wait"
@@ -417,7 +418,11 @@ class Watcher:
         snapshot = sorted((name, c["bucket"]) for name, c in watched.items())
         stable = snapshot == self.prev_snapshot
         self.prev_snapshot = snapshot
-        green = gate_done and stable and not fail_lines
+        # A skipped check is not CI running. A head whose checks all skipped
+        # counts as having no checks, so it can never pass.
+        ci = sorted(name for name, c in checks.items() if not bot_name(name) and c["bucket"] != "skipping")
+        ran = any(checks[name]["bucket"] == "pass" for name in ci)
+        green = gate_done and stable and ran and not fail_lines
 
         # People and bots talking. Edits are never events.
         for comment in comments:
@@ -534,7 +539,6 @@ class Watcher:
             # the no-checks exit.
             if merge_state == "DIRTY":
                 self.finish(1, [f"CONFLICTS: {dirty_line}"])
-            ci = sorted(name for name in checks if not bot_name(name))
             if ci:
                 self.no_checks_since = None
                 if self.until == "registered":
@@ -543,7 +547,7 @@ class Watcher:
                 self.no_checks_since = (head, time.monotonic())
             elif time.monotonic() - self.no_checks_since[1] >= NO_CHECKS_GRACE_SECONDS:
                 self.finish(1, [
-                    f"NO_CHECKS_REGISTERED: no CI check appeared on {short} within "
+                    f"NO_CHECKS_REGISTERED: no CI check ran on {short} within "
                     f"{NO_CHECKS_GRACE_SECONDS}s: {summary} {pr['url']}"
                 ])
             if fail_lines:
