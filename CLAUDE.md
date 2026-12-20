@@ -256,6 +256,7 @@ Name what would change the size when it is not obvious, e.g. "M, or S if the tes
 
 - Never change my git user name or email when committing unless explicitly told to, especially for AI attribution.
 - Avoid `-C <folder>` when the folder is already the working directory. It triggers permission prompts.
+- Prefer ssh over https repos when cloning from github
 - Avoid git worktrees unless I explicitly allow it. You may ask.
 - Do not use `git add -A`. The `-A` pattern is blocked by hook guards. Add files and folders explicitly.
 - Force pushes are an option of last resort. I do not like them.
