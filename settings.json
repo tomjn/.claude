@@ -494,8 +494,8 @@
     "php-lsp@claude-plugins-official": true,
     "superpowers@superpowers-marketplace": true,
     "humanize@claude-settings": true,
-    "swift-lsp@claude-plugins-official": true,
-    "figma@claude-plugins-official": true
+    "swift-lsp@claude-plugins-official": false,
+    "figma@claude-plugins-official": false
   },
   "extraKnownMarketplaces": {
     "hm-standards": {
